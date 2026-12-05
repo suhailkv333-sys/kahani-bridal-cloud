@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kahani Bridal – Cloud Starter</title>
+<style>
+:root{font-family:Arial,sans-serif;color:#302338;background:#fff8fc}*{box-sizing:border-box}
+body{margin:0}.top{background:linear-gradient(120deg,#762c68,#c65b91);color:white;padding:24px 18px}
+main{max-width:900px;margin:20px auto;padding:0 14px}.card{background:white;border:1px solid #f0dce9;border-radius:16px;padding:18px;margin:14px 0;box-shadow:0 4px 18px #5b1a3310}
+h1{margin:0 0 6px}h2{font-size:20px;margin:0 0 12px}button{border:0;border-radius:10px;background:#8b3475;color:white;padding:11px 16px;font-weight:bold;margin:4px;cursor:pointer}
+input,select{width:100%;padding:11px;border:1px solid #ddc9d8;border-radius:9px;margin:5px 0 12px}
+nav{display:flex;flex-wrap:wrap;gap:4px}.muted{color:#705d70;font-size:14px}.status{padding:10px;background:#fff1d9;border-radius:9px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+</style></head>
+<body>
+<header class="top"><h1>Kahani Bridal</h1><div>Cloud app starter · Owner dashboard</div></header>
+<main>
+<div class="card status"><b>Setup required:</b> Enable Netlify Identity and assign the owner role before using real customer data. This starter does not yet include photo storage, push notifications, or designer/dress creation forms.</div>
+<div class="card"><h2>Sign in</h2><p class="muted">This site expects Netlify Identity to be enabled in the Netlify project. Use its Identity login widget after setup.</p><button id="login">Open sign-in</button><button id="logout">Sign out</button><p id="authstate" class="muted">Checking login status…</p></div>
+<nav><button data-tab="summary">Dashboard</button><button data-tab="sales">Sales</button><button data-tab="bookings">Bookings</button><button data-tab="dresses">Dress designs</button><button data-tab="designer_jobs">Outside designers</button></nav>
+<section id="panel" class="card"><h2>Dashboard</h2><p class="muted">Sign in to load cloud data. The database API will reject unauthenticated requests.</p></section>
+</main>
+<script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
+<script>
+const panel=document.querySelector('#panel'), authstate=document.querySelector('#authstate');
+const identity=window.netlifyIdentity;
+function auth(){const u=identity?.currentUser();authstate.textContent=u?`Signed in: ${u.email}`:'Not signed in';}
+identity?.on('init',auth);identity?.on('login',()=>{auth();load('summary');});identity?.on('logout',()=>{auth();panel.textContent='Signed out.';});
+document.querySelector('#login').onclick=()=>identity?.open('login');
+document.querySelector('#logout').onclick=()=>identity?.logout();
+async function api(section,method='GET',data){const u=identity?.currentUser();if(!u)throw Error('Please sign in first.');const token=await u.jwt();const r=await fetch('/api?section='+encodeURIComponent(section),{method,headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined});const j=await r.json();if(!r.ok)throw Error(j.error||'Request failed');return j;}
+async function load(tab){panel.innerHTML='<h2>Loading…</h2>';try{const rows=await api(tab);if(tab==='summary'){panel.innerHTML=`<h2>Today</h2><div class="grid"><div><b>Sales count</b><h2>${rows.sales_count}</h2></div><div><b>Sales total</b><h2>₹${Number(rows.total_sales).toFixed(2)}</h2></div></div>`;return;}
+const list=Array.isArray(rows)?rows:[];panel.innerHTML=`<h2>${tab.replace('_',' ')}</h2>`+(list.length?list.map(x=>`<p>${escapeHtml(x.customer_name||x.name||x.dress_code||x.designer_name||'Record')} · ${escapeHtml(x.created_at||x.status||'')}</p>`).join(''):'<p class="muted">No records yet.</p>');}catch(e){panel.innerHTML='<h2>'+escapeHtml(tab)+'</h2><p class="muted">'+escapeHtml(e.message)+'</p>';}}
+function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>load(b.dataset.tab));
+load('summary');
+</script></body></html>
