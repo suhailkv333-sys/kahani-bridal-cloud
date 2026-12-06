@@ -1,6 +1,8 @@
 
-export function requireUser(context) {
-  const user = context?.clientContext?.user;
+import { getUser } from "@netlify/identity";
+
+export async function requireUser() {
+  const user = await getUser();
 
   if (!user?.email) {
     return {
@@ -11,10 +13,7 @@ export function requireUser(context) {
     };
   }
 
-  const roles = Array.isArray(user.app_metadata?.roles)
-    ? user.app_metadata.roles
-    : [];
-
+  const roles = Array.isArray(user.roles) ? user.roles : [];
   const role = roles.includes("owner") ? "owner" : "staff";
 
   return {
@@ -32,5 +31,6 @@ export function requireOwner(user) {
       { status: 403 }
     );
   }
+
   return null;
 }
