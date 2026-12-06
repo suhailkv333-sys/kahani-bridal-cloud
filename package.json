@@ -1,11 +1,15 @@
+
 {
   "name": "kahani-bridal-cloud",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "scripts": { "build": "echo Static app ready" },
+  "scripts": {
+    "build": "echo Static app ready"
+  },
   "dependencies": {
     "@netlify/database": "^1.0.0",
-    "@netlify/functions": "^3.0.0"
+    "@netlify/functions": "^3.0.0",
+    "@netlify/identity": "^2.0.1"
   }
 }
