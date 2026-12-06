@@ -28,7 +28,7 @@ const bodyOf = async (request) => {
 };
 
 export default async (request, context) => {
-  const auth = await requireUser();
+  const auth = await requireUser(context);
   if (auth.response) return auth.response;
 
   const url = new URL(request.url);
