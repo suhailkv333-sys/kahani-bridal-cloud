@@ -77,9 +77,8 @@ async function getCurrentUser() {
 }
 
 async function api(section, method = "GET", data = null, query = "") {
-  const user = await getCurrentUser();
-  if (!user) throw new Error("No active Netlify login session. Please sign in again.");
-
+  // Do not block the request using a second browser-side getUser() check.
+  // Netlify Identity is verified securely by the server-side API function.
   const url = "/api?section=" + encodeURIComponent(section) +
     (query ? "&q=" + encodeURIComponent(query) : "");
 
