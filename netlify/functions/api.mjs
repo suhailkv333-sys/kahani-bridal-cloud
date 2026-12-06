@@ -1,4 +1,3 @@
-s
 import { getDatabase } from "@netlify/database";
 import { requireUser, requireOwner } from "./_auth.mjs";
 
@@ -38,7 +37,6 @@ export default async (request, context) => {
   try {
     const database = db();
 
-    // Daily sales summary
     if (section === "summary" && method === "GET") {
       const result = await database.sql`
         SELECT
@@ -58,7 +56,6 @@ export default async (request, context) => {
       return json({ error: "Unknown section" }, 404);
     }
 
-    // Load records
     if (method === "GET") {
       const q = (url.searchParams.get("q") || "").trim();
       let result;
@@ -115,7 +112,6 @@ export default async (request, context) => {
       return json(result.rows || []);
     }
 
-    // Only POST is supported for saving
     if (method !== "POST") {
       return json({ error: "Method not allowed" }, 405);
     }
@@ -126,7 +122,6 @@ export default async (request, context) => {
       return json({ error: "Invalid JSON body" }, 400);
     }
 
-    // Save sales
     if (section === "sales") {
       const result = await database.sql`
         INSERT INTO sales
@@ -144,7 +139,6 @@ export default async (request, context) => {
       return json(result.rows?.[0] || {}, 201);
     }
 
-    // Save bookings
     if (section === "bookings") {
       const result = await database.sql`
         INSERT INTO bookings
@@ -165,11 +159,9 @@ export default async (request, context) => {
       return json(result.rows?.[0] || {}, 201);
     }
 
-    // Owner permission required for dresses and designer jobs
     const owner = requireOwner(auth.user);
     if (owner) return owner;
 
-    // Save dresses
     if (section === "dresses") {
       const result = await database.sql`
         INSERT INTO dresses
@@ -186,7 +178,6 @@ export default async (request, context) => {
       return json(result.rows?.[0] || {}, 201);
     }
 
-    // Save designer jobs
     const result = await database.sql`
       INSERT INTO designer_jobs
         (customer_name, designer_name, dress_code, instructions,
