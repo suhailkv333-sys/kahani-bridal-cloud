@@ -1,4 +1,4 @@
-
+s
 import { getDatabase } from "@netlify/database";
 import { requireUser, requireOwner } from "./_auth.mjs";
 
@@ -28,7 +28,7 @@ const bodyOf = async (request) => {
 };
 
 export default async (request, context) => {
-  const auth = await requireUser(context);
+  const auth = requireUser(context);
   if (auth.response) return auth.response;
 
   const url = new URL(request.url);
