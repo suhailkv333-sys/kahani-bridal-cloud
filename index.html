@@ -23,27 +23,21 @@ nav{display:flex;flex-wrap:wrap;gap:4px}
 </style>
 </head>
 <body>
-
 <header class="top">
 <h1>Kahani Bridal</h1>
 <div>Cloud App - Owner Dashboard</div>
 </header>
-
 <main>
 <div class="card">
 <h2>Sign in</h2>
 <p class="muted">Login with your Netlify Identity account.</p>
-
 <input id="email" type="email" placeholder="Email address">
 <input id="password" type="password" placeholder="Password">
-
 <button id="login">Sign in</button>
 <button id="accept" hidden>Accept invitation & Create account</button>
 <button id="logout">Sign out</button>
-
 <p id="authstate" class="muted">Checking login status...</p>
 </div>
-
 <nav>
 <button data-tab="summary">Dashboard</button>
 <button data-tab="sales">Sales</button>
@@ -51,7 +45,6 @@ nav{display:flex;flex-wrap:wrap;gap:4px}
 <button data-tab="dresses">Dress designs</button>
 <button data-tab="designer_jobs">Outside designers</button>
 </nav>
-
 <section id="panel" class="card">
 <h2>Dashboard</h2>
 <p class="muted">Please sign in to load cloud data.</p>
@@ -60,15 +53,12 @@ nav{display:flex;flex-wrap:wrap;gap:4px}
 
 <script type="module">
 import {
-  login,
-  logout,
-  getUser,
-  handleAuthCallback,
-  acceptInvite
+ login, logout, getUser, handleAuthCallback, acceptInvite
 } from "https://esm.sh/@netlify/identity@2.0.1";
 
 const panel = document.querySelector("#panel");
 const authstate = document.querySelector("#authstate");
+const emailInput = document.querySelector("#email");
 const passwordInput = document.querySelector("#password");
 const acceptButton = document.querySelector("#accept");
 const loginButton = document.querySelector("#login");
@@ -76,195 +66,166 @@ const loginButton = document.querySelector("#login");
 let inviteToken = null;
 
 function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, c => ({
-    "&":"&amp;",
-    "<":"&lt;",
-    ">":"&gt;",
-    '"':"&quot;",
-    "'":"&#39;"
-  })[c]);
+ return String(value ?? "").replace(/[&<>"']/g, c => ({
+  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ })[c]);
 }
 
 async function updateAuth() {
-  const user = await getUser();
-  authstate.textContent = user
-    ? "Signed in: " + user.email
-    : "Not signed in";
-  return user;
+ const user = await getUser();
+ authstate.textContent = user ? "Signed in: " + user.email : "Not signed in";
+ return user;
 }
 
 async function api(section) {
-  const user = await getUser();
+ const user = await getUser();
+ if (!user) throw new Error("Please sign in first.");
 
-  if (!user) throw new Error("Please sign in first.");
+ const response = await fetch("/api?section=" + encodeURIComponent(section), {
+  method:"GET",
+  credentials:"same-origin"
+ });
 
-  const response = await fetch(
-    "/api?section=" + encodeURIComponent(section),
-    {
-      method: "GET",
-      credentials: "same-origin"
-    }
-  );
+ const text = await response.text();
+ let data;
+ try { data = JSON.parse(text); }
+ catch { throw new Error("Invalid server response."); }
 
-  const text = await response.text();
-  let data;
-
-  try {
-    data = JSON.parse(text);
-  } catch {
-    throw new Error("Invalid server response.");
-  }
-
-  if (!response.ok) {
-    throw new Error(data.error || "Request failed");
-  }
-
-  return data;
+ if (!response.ok) throw new Error(data.error || "Request failed");
+ return data;
 }
 
 async function load(tab) {
-  panel.innerHTML = "<h2>Loading...</h2>";
+ panel.innerHTML = "<h2>Loading...</h2>";
+ try {
+  const rows = await api(tab);
 
-  try {
-    const rows = await api(tab);
-
-    if (tab === "summary") {
-      panel.innerHTML = `
-        <h2>Dashboard</h2>
-        <div class="grid">
-          <div>
-            <b>Sales count</b>
-            <h2>${Number(rows.sales_count ?? 0)}</h2>
-          </div>
-          <div>
-            <b>Sales total</b>
-            <h2>₹${Number(rows.total_sales ?? 0).toFixed(2)}</h2>
-          </div>
-        </div>`;
-      return;
-    }
-
-    const list = Array.isArray(rows) ? rows : [];
-
-    panel.innerHTML =
-      `<h2>${escapeHtml(tab.replace("_"," "))}</h2>` +
-      (list.length
-        ? list.map(item =>
-            `<p>${escapeHtml(
-              item.customer_name ||
-              item.name ||
-              item.dress_code ||
-              item.designer_name ||
-              "Record"
-            )}</p>`
-          ).join("")
-        : '<p class="muted">No records yet.</p>');
-
-  } catch (error) {
-    panel.innerHTML =
-      `<h2>${escapeHtml(tab)}</h2>
-       <p class="muted">${escapeHtml(error.message)}</p>`;
+  if (tab === "summary") {
+   panel.innerHTML = `
+    <h2>Dashboard</h2>
+    <div class="grid">
+     <div><b>Sales count</b><h2>${Number(rows.sales_count ?? 0)}</h2></div>
+     <div><b>Sales total</b><h2>₹${Number(rows.total_sales ?? 0).toFixed(2)}</h2></div>
+    </div>`;
+   return;
   }
+
+  const list = Array.isArray(rows) ? rows : [];
+  panel.innerHTML =
+   `<h2>${escapeHtml(tab.replace("_"," "))}</h2>` +
+   (list.length
+    ? list.map(item => `<p>${escapeHtml(
+       item.customer_name || item.name || item.dress_code ||
+       item.designer_name || "Record"
+      )}</p>`).join("")
+    : '<p class="muted">No records yet.</p>');
+ } catch (error) {
+  panel.innerHTML = `<h2>${escapeHtml(tab)}</h2><p class="muted">${escapeHtml(error.message)}</p>`;
+ }
 }
 
 loginButton.onclick = async () => {
-  const email = document.querySelector("#email").value.trim();
-  const password = passwordInput.value;
+ const email = emailInput.value.trim();
+ const password = passwordInput.value;
 
-  if (!email || !password) {
-    authstate.textContent = "Enter email and password.";
-    return;
-  }
+ if (!email || !password) {
+  authstate.textContent = "Enter email and password.";
+  return;
+ }
 
-  authstate.textContent = "Signing in...";
-
-  try {
-    await login(email, password);
-    await updateAuth();
-    await load("summary");
-  } catch (error) {
-    authstate.textContent = "Login failed: " + error.message;
-  }
+ authstate.textContent = "Signing in...";
+ try {
+  await login(email, password);
+  const user = await updateAuth();
+  if (user) await load("summary");
+ } catch (error) {
+  authstate.textContent = "Login failed: " + error.message;
+ }
 };
 
 acceptButton.onclick = async () => {
-  const password = passwordInput.value;
+ const password = passwordInput.value;
+ if (!inviteToken) {
+  authstate.textContent = "Invitation token not found. Open the invitation link again.";
+  return;
+ }
+ if (!password) {
+  authstate.textContent = "Enter a new password.";
+  return;
+ }
 
-  if (!inviteToken) {
-    authstate.textContent = "Invitation token not found. Open the invitation link again.";
-    return;
+ authstate.textContent = "Creating account...";
+ acceptButton.disabled = true;
+
+ try {
+  const createdUser = await acceptInvite(inviteToken, password);
+  inviteToken = null;
+
+  const accountEmail = createdUser?.email || emailInput.value.trim();
+  if (!accountEmail) {
+   throw new Error("Account created, but email is missing. Enter your invited email and sign in.");
   }
 
-  if (!password) {
-    authstate.textContent = "Enter a new password.";
-    return;
+  emailInput.value = accountEmail;
+  authstate.textContent = "Account created. Signing in...";
+
+  let user = await getUser();
+  if (!user) {
+   await login(accountEmail, password);
+   user = await getUser();
   }
 
-  authstate.textContent = "Accepting invitation...";
-
-  try {
-    const user = await acceptInvite(inviteToken, password);
-    inviteToken = null;
-    acceptButton.hidden = true;
-    loginButton.hidden = false;
-
-    authstate.textContent =
-      "Account created: " + user.email;
-
-    await updateAuth();
-    await load("summary");
-
-  } catch (error) {
-    authstate.textContent =
-      "Invitation failed: " + error.message;
+  if (!user) {
+   authstate.textContent = "Account created. Please sign in using your email and password.";
+   acceptButton.hidden = true;
+   loginButton.hidden = false;
+   return;
   }
+
+  acceptButton.hidden = true;
+  loginButton.hidden = false;
+  authstate.textContent = "Signed in: " + user.email;
+  await load("summary");
+
+ } catch (error) {
+  authstate.textContent = "Account/Login error: " + error.message;
+ } finally {
+  acceptButton.disabled = false;
+ }
 };
 
 document.querySelector("#logout").onclick = async () => {
-  try {
-    await logout();
-    await updateAuth();
-    panel.innerHTML = "<h2>Signed out</h2>";
-  } catch (error) {
-    authstate.textContent = error.message;
-  }
+ try {
+  await logout();
+  await updateAuth();
+  panel.innerHTML = "<h2>Signed out</h2>";
+ } catch (error) {
+  authstate.textContent = error.message;
+ }
 };
 
 document.querySelectorAll("[data-tab]").forEach(button => {
-  button.onclick = () => load(button.dataset.tab);
+ button.onclick = () => load(button.dataset.tab);
 });
 
 try {
-  const result = await handleAuthCallback();
+ const result = await handleAuthCallback();
 
-  if (result?.type === "invite" && result.token) {
-    inviteToken = result.token;
-    loginButton.hidden = true;
-    acceptButton.hidden = false;
-
-    authstate.textContent =
-      "Invitation detected. Enter a new password and accept the invitation.";
-
-    passwordInput.value = "";
-    passwordInput.placeholder = "Create your new password";
-
-    panel.innerHTML =
-      "<h2>Welcome to Kahani Bridal</h2>" +
-      "<p class='muted'>Create your password above and accept the invitation.</p>";
-
-  } else {
-    const user = await updateAuth();
-
-    if (user) {
-      await load("summary");
-    }
-  }
-
+ if (result?.type === "invite" && result.token) {
+  inviteToken = result.token;
+  loginButton.hidden = true;
+  acceptButton.hidden = false;
+  authstate.textContent = "Invitation detected. Enter a new password.";
+  passwordInput.value = "";
+  passwordInput.placeholder = "Create your new password";
+  panel.innerHTML = "<h2>Welcome to Kahani Bridal</h2><p class='muted'>Create your password and accept the invitation.</p>";
+ } else {
+  const user = await updateAuth();
+  if (user) await load("summary");
+ }
 } catch (error) {
-  authstate.textContent =
-    "Authentication error: " + error.message;
+ authstate.textContent = "Authentication error: " + error.message;
 }
 </script>
-
 </body>
 </html>
