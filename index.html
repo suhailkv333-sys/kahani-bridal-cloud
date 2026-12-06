@@ -19,6 +19,7 @@ input{width:100%;padding:11px;border:1px solid #ddc9d8;border-radius:9px;margin:
 nav{display:flex;flex-wrap:wrap;gap:4px}
 .muted{color:#705d70;font-size:14px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -37,6 +38,7 @@ nav{display:flex;flex-wrap:wrap;gap:4px}
 <input id="password" type="password" placeholder="Password">
 
 <button id="login">Sign in</button>
+<button id="accept" hidden>Accept invitation & Create account</button>
 <button id="logout">Sign out</button>
 
 <p id="authstate" class="muted">Checking login status...</p>
@@ -61,11 +63,17 @@ import {
   login,
   logout,
   getUser,
-  handleAuthCallback
+  handleAuthCallback,
+  acceptInvite
 } from "https://esm.sh/@netlify/identity@2.0.1";
 
 const panel = document.querySelector("#panel");
 const authstate = document.querySelector("#authstate");
+const passwordInput = document.querySelector("#password");
+const acceptButton = document.querySelector("#accept");
+const loginButton = document.querySelector("#login");
+
+let inviteToken = null;
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, c => ({
@@ -88,9 +96,7 @@ async function updateAuth() {
 async function api(section) {
   const user = await getUser();
 
-  if (!user) {
-    throw new Error("Please sign in first.");
-  }
+  if (!user) throw new Error("Please sign in first.");
 
   const response = await fetch(
     "/api?section=" + encodeURIComponent(section),
@@ -161,9 +167,9 @@ async function load(tab) {
   }
 }
 
-document.querySelector("#login").onclick = async () => {
+loginButton.onclick = async () => {
   const email = document.querySelector("#email").value.trim();
-  const password = document.querySelector("#password").value;
+  const password = passwordInput.value;
 
   if (!email || !password) {
     authstate.textContent = "Enter email and password.";
@@ -178,6 +184,39 @@ document.querySelector("#login").onclick = async () => {
     await load("summary");
   } catch (error) {
     authstate.textContent = "Login failed: " + error.message;
+  }
+};
+
+acceptButton.onclick = async () => {
+  const password = passwordInput.value;
+
+  if (!inviteToken) {
+    authstate.textContent = "Invitation token not found. Open the invitation link again.";
+    return;
+  }
+
+  if (!password) {
+    authstate.textContent = "Enter a new password.";
+    return;
+  }
+
+  authstate.textContent = "Accepting invitation...";
+
+  try {
+    const user = await acceptInvite(inviteToken, password);
+    inviteToken = null;
+    acceptButton.hidden = true;
+    loginButton.hidden = false;
+
+    authstate.textContent =
+      "Account created: " + user.email;
+
+    await updateAuth();
+    await load("summary");
+
+  } catch (error) {
+    authstate.textContent =
+      "Invitation failed: " + error.message;
   }
 };
 
@@ -196,14 +235,34 @@ document.querySelectorAll("[data-tab]").forEach(button => {
 });
 
 try {
-  await handleAuthCallback();
-  const user = await updateAuth();
+  const result = await handleAuthCallback();
 
-  if (user) {
-    await load("summary");
+  if (result?.type === "invite" && result.token) {
+    inviteToken = result.token;
+    loginButton.hidden = true;
+    acceptButton.hidden = false;
+
+    authstate.textContent =
+      "Invitation detected. Enter a new password and accept the invitation.";
+
+    passwordInput.value = "";
+    passwordInput.placeholder = "Create your new password";
+
+    panel.innerHTML =
+      "<h2>Welcome to Kahani Bridal</h2>" +
+      "<p class='muted'>Create your password above and accept the invitation.</p>";
+
+  } else {
+    const user = await updateAuth();
+
+    if (user) {
+      await load("summary");
+    }
   }
+
 } catch (error) {
-  authstate.textContent = "Authentication error: " + error.message;
+  authstate.textContent =
+    "Authentication error: " + error.message;
 }
 </script>
 
