@@ -114,7 +114,7 @@ async function updateAuth() {
       app.hidden = false;
       return user;
     }
-    authstate.textContent = "Not signed in. Check your email and password, then try again.";
+    authstate.textContent = "Not signed in. Enter your confirmed Netlify Identity email and password.";
     app.hidden = true;
     return null;
   } catch (error) {
@@ -303,7 +303,6 @@ async function saveRecord(tab) {
 
   try {
     await api(tab, "POST", data);
-    message.textContent = "Saved successfully.";
     await load(tab);
   } catch (error) {
     message.textContent = "Save failed: " + error.message;
@@ -311,6 +310,7 @@ async function saveRecord(tab) {
   }
 }
 
+/* LOGIN: use the user returned by login(), then verify the saved session. */
 loginButton.onclick = async () => {
   const email = $("email").value.trim();
   const password = $("password").value;
@@ -324,13 +324,11 @@ loginButton.onclick = async () => {
   authstate.textContent = "Signing in...";
 
   try {
-    await login(email, password);
-    const user = await getCurrentUser();
+    const loggedInUser = await login(email, password);
+    const user = loggedInUser || await getCurrentUser();
 
-    if (!user) {
-      authstate.textContent = "Login request completed, but no session was returned. Please check the Identity error and try again.";
-      app.hidden = true;
-      return;
+    if (!user || !user.email) {
+      throw new Error("Netlify Identity did not return a signed-in user. Check the email confirmation and Identity settings.");
     }
 
     authstate.textContent = "Signed in: " + user.email;
@@ -364,8 +362,7 @@ document.querySelectorAll("[data-tab]").forEach(button => {
 
 try {
   await handleAuthCallback();
-  await updateAuth();
-  const user = await getCurrentUser();
+  const user = await updateAuth();
   if (user) await load("summary");
 } catch (error) {
   authstate.textContent = "Authentication error: " + (error.message || String(error));
