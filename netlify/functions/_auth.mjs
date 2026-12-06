@@ -1,8 +1,6 @@
 
-import { getUser } from "@netlify/identity";
-
-export async function requireUser() {
-  const user = await getUser();
+export function requireUser(context) {
+  const user = context?.clientContext?.user;
 
   if (!user?.email) {
     return {
@@ -13,7 +11,10 @@ export async function requireUser() {
     };
   }
 
-  const roles = Array.isArray(user.roles) ? user.roles : [];
+  const roles = Array.isArray(user.app_metadata?.roles)
+    ? user.app_metadata.roles
+    : [];
+
   const role = roles.includes("owner") ? "owner" : "staff";
 
   return {
