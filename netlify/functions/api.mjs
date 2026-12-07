@@ -4,6 +4,10 @@ import { getUser } from "@netlify/identity";
 
 const db = () => getDatabase();
 
+const OWNER_EMAILS = new Set([
+  "suhailkv333@gmail.com"
+]);
+
 const allowed = new Set([
   "sales",
   "bookings",
@@ -38,12 +42,16 @@ export default async (request, context) => {
       }, 401);
     }
 
+    const email = String(user.email).toLowerCase();
     const roles = Array.isArray(user.roles) ? user.roles : [];
+
+    const isOwner =
+      OWNER_EMAILS.has(email) || roles.includes("owner");
 
     const auth = {
       user: {
-        email: String(user.email).toLowerCase(),
-        role: roles.includes("owner") ? "owner" : "staff"
+        email,
+        role: isOwner ? "owner" : "staff"
       }
     };
 
@@ -178,7 +186,7 @@ export default async (request, context) => {
       return json(result.rows?.[0] || {}, 201);
     }
 
-    if (auth.user.role !== "owner") {
+    if (!isOwner) {
       return json({
         error: "Owner permission required."
       }, 403);
