@@ -1,3 +1,4 @@
+
 import { getDatabase } from "@netlify/database";
 import { requireUser, requireOwner } from "./_auth.mjs";
 
@@ -14,7 +15,8 @@ const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
     headers: {
-      "content-type": "application/json; charset=utf-8"
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store"
     }
   });
 
@@ -27,17 +29,36 @@ const bodyOf = async (request) => {
 };
 
 export default async (request, context) => {
+
+  // TEMPORARY LOGIN DIAGNOSTIC
+  const cookieHeader = request.headers.get("cookie") || "";
+
+  const hasJwt = /(?:^|;\s*)nf_jwt=/.test(cookieHeader);
+  const hasRefresh = /(?:^|;\s*)nf_refresh=/.test(cookieHeader);
+
   const auth = await requireUser();
-  if (auth.response) return auth.response;
+
+  if (auth.response) {
+    return json({
+      error: "Netlify Identity authentication failed.",
+      diagnostic: {
+        nf_jwt_cookie: hasJwt ? "YES" : "NO",
+        nf_refresh_cookie: hasRefresh ? "YES" : "NO"
+      }
+    }, 401);
+  }
 
   const url = new URL(request.url);
   const section = url.searchParams.get("section") || "summary";
   const method = request.method.toUpperCase();
 
   try {
+
     const database = db();
 
+    // DASHBOARD
     if (section === "summary" && method === "GET") {
+
       const result = await database.sql`
         SELECT
           COUNT(*)::int AS sales_count,
@@ -56,11 +77,14 @@ export default async (request, context) => {
       return json({ error: "Unknown section" }, 404);
     }
 
+    // GET RECORDS
     if (method === "GET") {
+
       const q = (url.searchParams.get("q") || "").trim();
       let result;
 
       if (section === "sales") {
+
         result = q
           ? await database.sql`
               SELECT * FROM sales
@@ -71,7 +95,9 @@ export default async (request, context) => {
               SELECT * FROM sales
               ORDER BY created_at DESC LIMIT 200
             `;
+
       } else if (section === "bookings") {
+
         result = q
           ? await database.sql`
               SELECT * FROM bookings
@@ -83,7 +109,9 @@ export default async (request, context) => {
               SELECT * FROM bookings
               ORDER BY created_at DESC LIMIT 200
             `;
+
       } else if (section === "dresses") {
+
         result = q
           ? await database.sql`
               SELECT * FROM dresses
@@ -95,7 +123,9 @@ export default async (request, context) => {
               SELECT * FROM dresses
               ORDER BY created_at DESC LIMIT 200
             `;
+
       } else {
+
         result = q
           ? await database.sql`
               SELECT * FROM designer_jobs
@@ -122,7 +152,9 @@ export default async (request, context) => {
       return json({ error: "Invalid JSON body" }, 400);
     }
 
+    // SAVE SALES
     if (section === "sales") {
+
       const result = await database.sql`
         INSERT INTO sales
           (customer_name, phone, amount, staff_name, notes)
@@ -139,7 +171,9 @@ export default async (request, context) => {
       return json(result.rows?.[0] || {}, 201);
     }
 
+    // SAVE BOOKINGS
     if (section === "bookings") {
+
       const result = await database.sql`
         INSERT INTO bookings
           (customer_name, phone, dress_name, rental_date,
@@ -159,10 +193,14 @@ export default async (request, context) => {
       return json(result.rows?.[0] || {}, 201);
     }
 
+    // OWNER PERMISSION
     const owner = requireOwner(auth.user);
+
     if (owner) return owner;
 
+    // SAVE DRESSES
     if (section === "dresses") {
+
       const result = await database.sql`
         INSERT INTO dresses
           (dress_code, name, instructions, reference_photo_url)
@@ -178,6 +216,7 @@ export default async (request, context) => {
       return json(result.rows?.[0] || {}, 201);
     }
 
+    // SAVE OUTSIDE DESIGNER JOBS
     const result = await database.sql`
       INSERT INTO designer_jobs
         (customer_name, designer_name, dress_code, instructions,
@@ -201,8 +240,10 @@ export default async (request, context) => {
     return json(result.rows?.[0] || {}, 201);
 
   } catch (error) {
+
     return json({
       error: error?.message || "Database request failed"
     }, 500);
+
   }
 };
