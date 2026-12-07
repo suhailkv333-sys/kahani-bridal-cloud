@@ -4,10 +4,6 @@ import { getUser } from "@netlify/identity";
 
 const db = () => getDatabase();
 
-const OWNER_EMAILS = new Set([
-  "suhailkv333@gmail.com"
-]);
-
 const allowed = new Set([
   "sales",
   "bookings",
@@ -15,12 +11,15 @@ const allowed = new Set([
   "designer_jobs"
 ]);
 
+const OWNER_EMAILS = new Set([
+  "suhailkv333@gmail.com"
+]);
+
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
     headers: {
-      "content-type": "application/json; charset=utf-8",
-      "cache-control": "no-store"
+      "content-type": "application/json; charset=utf-8"
     }
   });
 
@@ -42,27 +41,18 @@ export default async (request, context) => {
       }, 401);
     }
 
-    const email = String(user.email).toLowerCase();
-    const roles = Array.isArray(user.roles) ? user.roles : [];
-
+    const email = user.email.toLowerCase();
+    const roles = user.app_metadata?.roles || user.roles || [];
     const isOwner =
       OWNER_EMAILS.has(email) || roles.includes("owner");
-
-    const auth = {
-      user: {
-        email,
-        role: isOwner ? "owner" : "staff"
-      }
-    };
 
     const url = new URL(request.url);
     const section = url.searchParams.get("section") || "summary";
     const method = request.method.toUpperCase();
-
     const database = db();
 
     if (section === "summary" && method === "GET") {
-      const result = await database.sql`
+      const rows = await database.sql`
         SELECT
           COUNT(*)::int AS sales_count,
           COALESCE(SUM(amount), 0)::numeric AS total_sales
@@ -70,7 +60,7 @@ export default async (request, context) => {
         WHERE created_at::date = CURRENT_DATE
       `;
 
-      return json(result.rows?.[0] || {
+      return json(rows[0] || {
         sales_count: 0,
         total_sales: 0
       });
@@ -82,52 +72,53 @@ export default async (request, context) => {
 
     if (method === "GET") {
       const q = (url.searchParams.get("q") || "").trim();
-      let result;
+      const search = "%" + q + "%";
+      let rows;
 
       if (section === "sales") {
-        result = q
+        rows = q
           ? await database.sql`
               SELECT * FROM sales
-              WHERE customer_name ILIKE ${"%" + q + "%"}
+              WHERE customer_name ILIKE ${search}
               ORDER BY created_at DESC LIMIT 200
             `
           : await database.sql`
               SELECT * FROM sales
               ORDER BY created_at DESC LIMIT 200
             `;
-
       } else if (section === "bookings") {
-        result = q
+        rows = q
           ? await database.sql`
               SELECT * FROM bookings
-              WHERE customer_name ILIKE ${"%" + q + "%"}
-                 OR status ILIKE ${"%" + q + "%"}
+              WHERE customer_name ILIKE ${search}
+                 OR status ILIKE ${search}
+                 OR dress_name ILIKE ${search}
               ORDER BY created_at DESC LIMIT 200
             `
           : await database.sql`
               SELECT * FROM bookings
               ORDER BY created_at DESC LIMIT 200
             `;
-
       } else if (section === "dresses") {
-        result = q
+        rows = q
           ? await database.sql`
               SELECT * FROM dresses
-              WHERE dress_code ILIKE ${"%" + q + "%"}
-                 OR name ILIKE ${"%" + q + "%"}
+              WHERE dress_code ILIKE ${search}
+                 OR name ILIKE ${search}
+                 OR instructions ILIKE ${search}
               ORDER BY created_at DESC LIMIT 200
             `
           : await database.sql`
               SELECT * FROM dresses
               ORDER BY created_at DESC LIMIT 200
             `;
-
       } else {
-        result = q
+        rows = q
           ? await database.sql`
               SELECT * FROM designer_jobs
-              WHERE designer_name ILIKE ${"%" + q + "%"}
-                 OR customer_name ILIKE ${"%" + q + "%"}
+              WHERE designer_name ILIKE ${search}
+                 OR customer_name ILIKE ${search}
+                 OR dress_code ILIKE ${search}
               ORDER BY created_at DESC LIMIT 200
             `
           : await database.sql`
@@ -136,99 +127,125 @@ export default async (request, context) => {
             `;
       }
 
-      return json(result.rows || []);
+      return json(rows || []);
     }
 
-    if (method !== "POST") {
-      return json({ error: "Method not allowed" }, 405);
-    }
+    if (method === "POST") {
+      const data = await bodyOf(request);
 
-    const data = await bodyOf(request);
+      if (!data) {
+        return json({ error: "Invalid JSON body" }, 400);
+      }
 
-    if (!data) {
-      return json({ error: "Invalid JSON body" }, 400);
-    }
+      if (section === "sales") {
+        const rows = await database.sql`
+          INSERT INTO sales (
+            customer_name, phone, amount,
+            payment_method, staff_email,
+            staff_name, notes
+          )
+          VALUES (
+            ${data.customer_name || ""},
+            ${data.phone || ""},
+            ${Number(data.amount || 0)},
+            ${data.payment_method || "Cash"},
+            ${email},
+            ${data.staff_name || email},
+            ${data.notes || ""}
+          )
+          RETURNING *
+        `;
 
-    if (section === "sales") {
-      const result = await database.sql`
-        INSERT INTO sales
-          (customer_name, phone, amount, staff_name, notes)
+        return json(rows[0] || {}, 201);
+      }
+
+      if (section === "bookings") {
+        const amount = Number(data.amount || 0);
+
+        const rows = await database.sql`
+          INSERT INTO bookings (
+            customer_name, phone, dress_id,
+            event_date, return_date,
+            rental_amount, advance_amount,
+            payment_method, staff_email,
+            dress_name, rental_date, amount, status
+          )
+          VALUES (
+            ${data.customer_name || ""},
+            ${data.phone || ""},
+            ${data.dress_name || ""},
+            ${data.rental_date || null},
+            ${data.return_date || null},
+            ${amount},
+            0,
+            'Cash',
+            ${email},
+            ${data.dress_name || ""},
+            ${data.rental_date || null},
+            ${amount},
+            ${data.status || "Booked"}
+          )
+          RETURNING *
+        `;
+
+        return json(rows[0] || {}, 201);
+      }
+
+      if (!isOwner) {
+        return json({
+          error: "Owner permission required."
+        }, 403);
+      }
+
+      if (section === "dresses") {
+        const rows = await database.sql`
+          INSERT INTO dresses (
+            dress_code, name, instructions,
+            reference_photo_url, photo_url
+          )
+          VALUES (
+            ${data.dress_code || ""},
+            ${data.name || ""},
+            ${data.instructions || ""},
+            ${data.reference_photo_url || ""},
+            ${data.reference_photo_url || ""}
+          )
+          RETURNING *
+        `;
+
+        return json(rows[0] || {}, 201);
+      }
+
+      const rows = await database.sql`
+        INSERT INTO designer_jobs (
+          customer_name, designer_name, dress_code,
+          booking_reference, instructions,
+          sent_date, promised_date, due_date,
+          status, reference_photo_url,
+          returned_photo_url, quality_check, quality_notes
+        )
         VALUES (
           ${data.customer_name || ""},
-          ${data.phone || ""},
-          ${Number(data.amount || 0)},
-          ${data.staff_name || auth.user.email},
-          ${data.notes || ""}
-        )
-        RETURNING *
-      `;
-
-      return json(result.rows?.[0] || {}, 201);
-    }
-
-    if (section === "bookings") {
-      const result = await database.sql`
-        INSERT INTO bookings
-          (customer_name, phone, dress_name, rental_date,
-           return_date, amount, status)
-        VALUES (
-          ${data.customer_name || ""},
-          ${data.phone || ""},
-          ${data.dress_name || ""},
-          ${data.rental_date || null},
-          ${data.return_date || null},
-          ${Number(data.amount || 0)},
-          ${data.status || "Booked"}
-        )
-        RETURNING *
-      `;
-
-      return json(result.rows?.[0] || {}, 201);
-    }
-
-    if (!isOwner) {
-      return json({
-        error: "Owner permission required."
-      }, 403);
-    }
-
-    if (section === "dresses") {
-      const result = await database.sql`
-        INSERT INTO dresses
-          (dress_code, name, instructions, reference_photo_url)
-        VALUES (
+          ${data.designer_name || ""},
           ${data.dress_code || ""},
-          ${data.name || ""},
+          ${data.dress_code || ""},
           ${data.instructions || ""},
-          ${data.reference_photo_url || ""}
+          ${data.sent_date || null},
+          ${data.due_date || null},
+          ${data.due_date || null},
+          ${data.status || "Sent"},
+          ${data.reference_photo_url || ""},
+          ${data.returned_photo_url || ""},
+          ${data.quality_notes || ""},
+          ${data.quality_notes || ""}
         )
         RETURNING *
       `;
 
-      return json(result.rows?.[0] || {}, 201);
+      return json(rows[0] || {}, 201);
     }
 
-    const result = await database.sql`
-      INSERT INTO designer_jobs
-        (customer_name, designer_name, dress_code, instructions,
-         sent_date, due_date, status, reference_photo_url,
-         returned_photo_url, quality_notes)
-      VALUES (
-        ${data.customer_name || ""},
-        ${data.designer_name || ""},
-        ${data.dress_code || ""},
-        ${data.instructions || ""},
-        ${data.sent_date || null},
-        ${data.due_date || null},
-        ${data.status || "Sent"},
-        ${data.reference_photo_url || ""},
-        ${data.returned_photo_url || ""},
-        ${data.quality_notes || ""}
-      )
-      RETURNING *
-    `;
-
-    return json(result.rows?.[0] || {}, 201);
+    return json({ error: "Method not allowed" }, 405);
 
   } catch (error) {
     return json({
