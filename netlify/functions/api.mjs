@@ -43,6 +43,7 @@ export default async (request, context) => {
 
     const email = user.email.toLowerCase();
     const roles = user.app_metadata?.roles || user.roles || [];
+
     const isOwner =
       OWNER_EMAILS.has(email) || roles.includes("owner");
 
@@ -140,9 +141,13 @@ export default async (request, context) => {
       if (section === "sales") {
         const rows = await database.sql`
           INSERT INTO sales (
-            customer_name, phone, amount,
-            payment_method, staff_email,
-            staff_name, notes
+            customer_name,
+            phone,
+            amount,
+            payment_method,
+            staff_email,
+            staff_name,
+            notes
           )
           VALUES (
             ${data.customer_name || ""},
@@ -164,11 +169,19 @@ export default async (request, context) => {
 
         const rows = await database.sql`
           INSERT INTO bookings (
-            customer_name, phone, dress_id,
-            event_date, return_date,
-            rental_amount, advance_amount,
-            payment_method, staff_email,
-            dress_name, rental_date, amount, status
+            customer_name,
+            phone,
+            dress_id,
+            event_date,
+            return_date,
+            rental_amount,
+            advance_amount,
+            payment_method,
+            staff_email,
+            dress_name,
+            rental_date,
+            amount,
+            status
           )
           VALUES (
             ${data.customer_name || ""},
@@ -200,8 +213,11 @@ export default async (request, context) => {
       if (section === "dresses") {
         const rows = await database.sql`
           INSERT INTO dresses (
-            dress_code, name, instructions,
-            reference_photo_url, photo_url
+            dress_code,
+            name,
+            instructions,
+            reference_photo_url,
+            photo_url
           )
           VALUES (
             ${data.dress_code || ""},
@@ -216,13 +232,61 @@ export default async (request, context) => {
         return json(rows[0] || {}, 201);
       }
 
-      const rows = await database.sql`
-        INSERT INTO designer_jobs (
-          customer_name, designer_name, dress_code,
-          booking_reference, instructions,
-          sent_date, promised_date, due_date,
-          status, reference_photo_url,
-          returned_photo_url, quality_check, quality_notes
-        )
-        VALUES (
-          ${data.customer_name ||
+      if (section === "designer_jobs") {
+        const rows = await database.sql`
+          INSERT INTO designer_jobs (
+            customer_name,
+            designer_name,
+            dress_code,
+            booking_reference,
+            instructions,
+            sent_date,
+            promised_date,
+            due_date,
+            status,
+            reference_photo_url,
+            returned_photo_url,
+            quality_check,
+            quality_notes
+          )
+          VALUES (
+            ${data.customer_name || ""},
+            ${data.designer_name || ""},
+            ${data.dress_code || ""},
+            ${data.booking_reference || data.dress_code || ""},
+            ${data.instructions || ""},
+            ${data.sent_date || null},
+            ${data.promised_date || data.due_date || null},
+            ${data.due_date || null},
+            ${data.status || "Sent"},
+            ${data.reference_photo_url || ""},
+            ${data.returned_photo_url || ""},
+            ${data.quality_check || data.quality_notes || ""},
+            ${data.quality_notes || ""}
+          )
+          RETURNING *
+        `;
+
+        return json(rows[0] || {}, 201);
+      }
+    }
+
+    return json({ error: "Method not allowed" }, 405);
+
+  } catch (error) {
+    console.error("KAHANI DATABASE ERROR:", error);
+
+    const details = [
+      error?.message,
+      error?.cause?.message,
+      error?.detail,
+      error?.code,
+      error?.constraint,
+      error?.column
+    ].filter(Boolean).join(" | ");
+
+    return json({
+      error: details || "Database request failed"
+    }, 500);
+  }
+};
