@@ -248,8 +248,14 @@ export default async (request, context) => {
     return json({ error: "Method not allowed" }, 405);
 
   } catch (error) {
+    console.error("KAHANI DATABASE ERROR:", error);
+
     return json({
-      error: error?.message || "Database request failed"
+      error: error?.message || "Database request failed",
+      detail: error?.cause?.message || error?.detail || null,
+      code: error?.code || null,
+      constraint: error?.constraint || null,
+      column: error?.column || null
     }, 500);
   }
 };
