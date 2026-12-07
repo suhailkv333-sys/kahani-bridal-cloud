@@ -5,6 +5,13 @@
 [functions]
   node_bundler = "esbuild"
 
+# The app calls /api?section=... (without a trailing slash).
+[[redirects]]
+  from = "/api"
+  to = "/.netlify/functions/api"
+  status = 200
+
+# Keep support for any future /api/... paths.
 [[redirects]]
   from = "/api/*"
   to = "/.netlify/functions/:splat"
