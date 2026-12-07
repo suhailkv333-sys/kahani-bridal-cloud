@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="en">
 <head>
@@ -29,14 +28,12 @@ a{color:#8b3475}
 </style>
 </head>
 <body>
-
 <header class="top">
 <h1>Kahani Bridal</h1>
 <div>Cloud App - Owner Dashboard</div>
 </header>
 
 <main>
-
 <div class="card">
 <h2>Sign in</h2>
 <p class="muted">Login with your Netlify Identity account.</p>
@@ -57,19 +54,12 @@ a{color:#8b3475}
 </nav>
 <section id="panel" class="card"></section>
 </div>
-
 </main>
 
 <script type="module">
-import {
-  login,
-  logout,
-  getUser,
-  handleAuthCallback
-} from "https://esm.sh/@netlify/identity@2.0.1";
+import { login, logout, getUser, handleAuthCallback, refreshSession } from "https://esm.sh/@netlify/identity@2.0.1";
 
 const $ = id => document.getElementById(id);
-
 const panel = $("panel");
 const authstate = $("authstate");
 const app = $("app");
@@ -78,11 +68,7 @@ const logoutButton = $("logout");
 
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, c => ({
-    "&":"&amp;",
-    "<":"&lt;",
-    ">":"&gt;",
-    '"':"&quot;",
-    "'":"&#39;"
+    "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
   })[c]);
 }
 
@@ -90,65 +76,48 @@ async function getCurrentUser() {
   return await getUser();
 }
 
-/* API CONNECTION */
 async function api(section, method = "GET", data = null, query = "") {
+  // Refresh the browser Identity session so the latest nf_jwt cookie is sent
+  // to the Netlify Function. Authentication is still verified server-side.
+  await refreshSession();
 
-  const url = "/.netlify/functions/api?section=" +
-    encodeURIComponent(section) +
+  const url = "/api?section=" + encodeURIComponent(section) +
     (query ? "&q=" + encodeURIComponent(query) : "");
 
   const options = {
-    method: method,
-    credentials: "include",
-    cache: "no-store",
-    headers: {
-      "Content-Type": "application/json"
-    }
+    method,
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" }
   };
-
-  if (data !== null) {
-    options.body = JSON.stringify(data);
-  }
+  if (data !== null) options.body = JSON.stringify(data);
 
   const response = await fetch(url, options);
   const raw = await response.text();
-
   let result;
 
   try {
     result = JSON.parse(raw);
   } catch {
-    throw new Error(
-      "Invalid server response. Check Netlify Function deployment."
-    );
+    throw new Error("Invalid server response. Check that the latest API function is deployed.");
   }
 
   if (!response.ok) {
-    throw new Error(
-      result.error || "Server error (" + response.status + ")"
-    );
+    throw new Error(result.error || "Server error (" + response.status + ")");
   }
-
   return result;
 }
 
-/* LOGIN STATUS */
 async function updateAuth() {
   try {
     const user = await getCurrentUser();
-
     if (user) {
       authstate.textContent = "Signed in: " + user.email;
       app.hidden = false;
       return user;
     }
-
-    authstate.textContent =
-      "Not signed in. Enter your confirmed Netlify Identity email and password.";
-
+    authstate.textContent = "Not signed in. Enter your confirmed Netlify Identity email and password.";
     app.hidden = true;
     return null;
-
   } catch (error) {
     authstate.textContent = "Login check error: " + error.message;
     app.hidden = true;
@@ -156,20 +125,15 @@ async function updateAuth() {
   }
 }
 
-/* FORM FIELDS */
 function field(id, label, type = "text", placeholder = "") {
-  return `<label>${label}</label>
-  <input id="${id}" type="${type}" placeholder="${placeholder}">`;
+  return `<label>${label}</label><input id="${id}" type="${type}" placeholder="${placeholder}">`;
 }
 
 function area(id, label) {
-  return `<label>${label}</label>
-  <textarea id="${id}"></textarea>`;
+  return `<label>${label}</label><textarea id="${id}"></textarea>`;
 }
 
-/* FORM DESIGN */
 function formFor(tab) {
-
   if (tab === "sales") {
     return field("customer_name", "Customer name") +
       field("phone", "Phone number", "tel") +
@@ -185,12 +149,8 @@ function formFor(tab) {
       field("rental_date", "Rental date", "date") +
       field("return_date", "Return date", "date") +
       field("amount", "Amount", "number") +
-      `<label>Status</label>
-      <select id="status">
-        <option>Booked</option>
-        <option>Rented</option>
-        <option>Returned</option>
-        <option>Cancelled</option>
+      `<label>Status</label><select id="status">
+        <option>Booked</option><option>Rented</option><option>Returned</option><option>Cancelled</option>
       </select>`;
   }
 
@@ -207,14 +167,9 @@ function formFor(tab) {
     area("instructions", "Exact design instructions") +
     field("sent_date", "Sent date", "date") +
     field("due_date", "Expected completion date", "date") +
-    `<label>Status</label>
-    <select id="status">
-      <option>Sent</option>
-      <option>In Progress</option>
-      <option>Ready</option>
-      <option>Received</option>
-      <option>Quality Check</option>
-      <option>Approved</option>
+    `<label>Status</label><select id="status">
+      <option>Sent</option><option>In Progress</option><option>Ready</option>
+      <option>Received</option><option>Quality Check</option><option>Approved</option>
     </select>` +
     field("reference_photo_url", "Reference photo URL", "url") +
     field("returned_photo_url", "Returned photo URL", "url") +
@@ -226,28 +181,18 @@ function value(id) {
   return element ? element.value.trim() : "";
 }
 
-/* DISPLAY RECORDS */
 function renderRecords(list) {
   const target = $("records");
-
   if (!target) return;
 
   if (!list.length) {
-    target.innerHTML =
-      '<p class="muted">No records found.</p>';
+    target.innerHTML = '<p class="muted">No records found.</p>';
     return;
   }
 
   target.innerHTML = list.map(item => `
     <div class="record">
-      <b>${esc(
-        item.customer_name ||
-        item.name ||
-        item.dress_code ||
-        item.designer_name ||
-        "Record"
-      )}</b>
-
+      <b>${esc(item.customer_name || item.name || item.dress_code || item.designer_name || "Record")}</b>
       <div class="muted">
         ${esc(item.phone || "")}
         ${item.amount != null ? " | ₹" + esc(item.amount) : ""}
@@ -256,26 +201,15 @@ function renderRecords(list) {
         ${item.return_date ? " | Return: " + esc(item.return_date) : ""}
         ${item.due_date ? " | Due: " + esc(item.due_date) : ""}
       </div>
-
       ${item.instructions ? "<p>" + esc(item.instructions) + "</p>" : ""}
       ${item.notes ? "<p>" + esc(item.notes) + "</p>" : ""}
-
-      ${item.reference_photo_url
-        ? '<p><a href="' + esc(item.reference_photo_url) +
-          '" target="_blank" rel="noopener">Reference photo</a></p>'
-        : ""}
-
-      ${item.returned_photo_url
-        ? '<p><a href="' + esc(item.returned_photo_url) +
-          '" target="_blank" rel="noopener">Returned photo</a></p>'
-        : ""}
+      ${item.reference_photo_url ? '<p><a href="' + esc(item.reference_photo_url) + '" target="_blank" rel="noopener">Reference photo</a></p>' : ""}
+      ${item.returned_photo_url ? '<p><a href="' + esc(item.returned_photo_url) + '" target="_blank" rel="noopener">Returned photo</a></p>' : ""}
     </div>
   `).join("");
 }
 
-/* LOAD DATA */
 async function load(tab, query = "") {
-
   panel.innerHTML = "<h2>Loading...</h2>";
 
   try {
@@ -285,15 +219,8 @@ async function load(tab, query = "") {
       panel.innerHTML = `
         <h2>Today's Dashboard</h2>
         <div class="grid">
-          <div class="record">
-            <b>Sales Count</b>
-            <h2>${Number(rows.sales_count || 0)}</h2>
-          </div>
-
-          <div class="record">
-            <b>Total Sales</b>
-            <h2>₹${Number(rows.total_sales || 0).toFixed(2)}</h2>
-          </div>
+          <div class="record"><b>Sales Count</b><h2>${Number(rows.sales_count || 0)}</h2></div>
+          <div class="record"><b>Total Sales</b><h2>₹${Number(rows.total_sales || 0).toFixed(2)}</h2></div>
         </div>`;
       return;
     }
@@ -307,61 +234,35 @@ async function load(tab, query = "") {
 
     panel.innerHTML = `
       <h2>${titles[tab]}</h2>
-
       <label>Search records</label>
       <input id="searchBox" placeholder="Enter customer name or keyword">
-
       <button id="searchBtn">Search</button>
       <button id="allBtn">Show all</button>
-
       <div id="records"></div>
-
       <hr>
-
       <h2>Add New Record</h2>
-
       <div id="formArea">${formFor(tab)}</div>
-
       <button id="saveBtn">Save Record</button>
-
-      <p id="message" class="muted"></p>
-    `;
+      <p id="message" class="muted"></p>`;
 
     renderRecords(Array.isArray(rows) ? rows : []);
-
-    $("searchBtn").onclick = () => {
-      load(tab, $("searchBox").value.trim());
-    };
-
-    $("allBtn").onclick = () => {
-      load(tab);
-    };
-
-    $("saveBtn").onclick = () => {
-      saveRecord(tab);
-    };
-
+    $("searchBtn").onclick = () => load(tab, $("searchBox").value.trim());
+    $("allBtn").onclick = () => load(tab);
+    $("saveBtn").onclick = () => saveRecord(tab);
   } catch (error) {
-    panel.innerHTML = `
-      <h2>${esc(tab)}</h2>
-      <p class="muted">${esc(error.message)}</p>
-    `;
+    panel.innerHTML = `<h2>${esc(tab)}</h2><p class="muted">${esc(error.message)}</p>`;
   }
 }
 
-/* SAVE RECORD */
 async function saveRecord(tab) {
-
   const button = $("saveBtn");
   const message = $("message");
-
   button.disabled = true;
   message.textContent = "Saving...";
 
   let data = {};
 
   if (tab === "sales") {
-
     data = {
       customer_name: value("customer_name"),
       phone: value("phone"),
@@ -369,9 +270,7 @@ async function saveRecord(tab) {
       staff_name: value("staff_name"),
       notes: value("notes")
     };
-
   } else if (tab === "bookings") {
-
     data = {
       customer_name: value("customer_name"),
       phone: value("phone"),
@@ -381,18 +280,14 @@ async function saveRecord(tab) {
       amount: Number(value("amount") || 0),
       status: value("status")
     };
-
   } else if (tab === "dresses") {
-
     data = {
       dress_code: value("dress_code"),
       name: value("name"),
       instructions: value("instructions"),
       reference_photo_url: value("reference_photo_url")
     };
-
   } else {
-
     data = {
       customer_name: value("customer_name"),
       designer_name: value("designer_name"),
@@ -410,16 +305,14 @@ async function saveRecord(tab) {
   try {
     await api(tab, "POST", data);
     await load(tab);
-
   } catch (error) {
     message.textContent = "Save failed: " + error.message;
     button.disabled = false;
   }
 }
 
-/* SIGN IN */
+/* LOGIN: use the user returned by login(), then verify the saved session. */
 loginButton.onclick = async () => {
-
   const email = $("email").value.trim();
   const password = $("password").value;
 
@@ -432,80 +325,50 @@ loginButton.onclick = async () => {
   authstate.textContent = "Signing in...";
 
   try {
-
     const loggedInUser = await login(email, password);
     const user = loggedInUser || await getCurrentUser();
 
     if (!user || !user.email) {
-      throw new Error(
-        "Netlify Identity did not return a signed-in user. Check email confirmation and Identity settings."
-      );
+      throw new Error("Netlify Identity did not return a signed-in user. Check the email confirmation and Identity settings.");
     }
 
     authstate.textContent = "Signed in: " + user.email;
     app.hidden = false;
-
     await load("summary");
-
   } catch (error) {
-
-    authstate.textContent =
-      "Login failed: " + (error.message || String(error));
-
+    authstate.textContent = "Login failed: " + (error.message || String(error));
     app.hidden = true;
-
   } finally {
     loginButton.disabled = false;
   }
 };
 
-/* SIGN OUT */
 logoutButton.onclick = async () => {
-
   logoutButton.disabled = true;
-
   try {
-
     await logout();
-
     app.hidden = true;
     panel.innerHTML = "";
     authstate.textContent = "Signed out.";
-
   } catch (error) {
-
-    authstate.textContent =
-      "Sign out failed: " + error.message;
-
+    authstate.textContent = "Sign out failed: " + error.message;
   } finally {
     logoutButton.disabled = false;
   }
 };
 
-/* NAVIGATION */
 document.querySelectorAll("[data-tab]").forEach(button => {
   button.onclick = () => load(button.dataset.tab);
 });
 
-/* START APP */
 try {
-
   await handleAuthCallback();
-
   const user = await updateAuth();
-
-  if (user) {
-    await load("summary");
-  }
-
+  if (user) await load("summary");
 } catch (error) {
-
-  authstate.textContent =
-    "Authentication error: " + (error.message || String(error));
-
+  authstate.textContent = "Authentication error: " + (error.message || String(error));
   app.hidden = true;
 }
 </script>
-
 </body>
 </html>
