@@ -225,37 +225,4 @@ export default async (request, context) => {
           returned_photo_url, quality_check, quality_notes
         )
         VALUES (
-          ${data.customer_name || ""},
-          ${data.designer_name || ""},
-          ${data.dress_code || ""},
-          ${data.dress_code || ""},
-          ${data.instructions || ""},
-          ${data.sent_date || null},
-          ${data.due_date || null},
-          ${data.due_date || null},
-          ${data.status || "Sent"},
-          ${data.reference_photo_url || ""},
-          ${data.returned_photo_url || ""},
-          ${data.quality_notes || ""},
-          ${data.quality_notes || ""}
-        )
-        RETURNING *
-      `;
-
-      return json(rows[0] || {}, 201);
-    }
-
-    return json({ error: "Method not allowed" }, 405);
-
-  } catch (error) {
-    console.error("KAHANI DATABASE ERROR:", error);
-
-    return json({
-      error: error?.message || "Database request failed",
-      detail: error?.cause?.message || error?.detail || null,
-      code: error?.code || null,
-      constraint: error?.constraint || null,
-      column: error?.column || null
-    }, 500);
-  }
-};
+          ${data.customer_name ||
