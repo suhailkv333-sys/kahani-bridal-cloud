@@ -211,6 +211,12 @@ export default async (request, context) => {
       }
 
       if (section === "dresses") {
+        // dress_code is NOT NULL UNIQUE: a blank code would only work once and
+        // then fail with a duplicate-key error, so require it up front.
+        if (!String(data.dress_code || "").trim()) {
+          return json({ error: "Dress code is required." }, 400);
+        }
+
         const rows = await database.sql`
           INSERT INTO dresses (
             dress_code,
